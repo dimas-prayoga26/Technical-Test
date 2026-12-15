@@ -17,6 +17,8 @@ class TechnicalTestUploadAccess
 
     private const DOCUMENTS_TABLE = 'applicant_documents';
 
+    private const LINK_TOKEN_HASH_SESSION_KEY = 'upload_file_link_token_hash';
+
     private const EMAIL_VERIFIED_SESSION_KEY = 'upload_file_email_verified_applicant_id';
 
     private const UPLOAD_VERIFIED_SESSION_KEY = 'upload_file_verified_applicant_id';
@@ -32,7 +34,7 @@ class TechnicalTestUploadAccess
         abort_if($applicant === null, 404);
         abort_unless($this->brandMatchesApplicant($brandKey, $applicant), 404);
         abort_if(
-            $this->activeUploadRequest($applicantId) === null
+            ! $this->hasActiveUploadLink($applicantId, $request)
             && (! $allowCompletedUpload || ! $this->hasTechnicalTestDocument($applicantId)),
             404,
         );
@@ -100,7 +102,7 @@ class TechnicalTestUploadAccess
         abort_if($brandKey === null, 404);
 
         $connection = $this->connection();
-        $uploadRequest = $this->activeUploadRequest($applicantId);
+        $uploadRequest = $this->activeUploadRequest($applicantId, $this->linkTokenHash($applicantId, $request));
 
         abort_if($uploadRequest === null, 404);
 
@@ -184,13 +186,55 @@ class TechnicalTestUploadAccess
             ->first();
     }
 
-    private function activeUploadRequest(string $applicantId): ?object
+    /**
+     * The token is only in the first URL, so its hash is kept in the session for the following steps.
+     * Opening a different link resets the email and phone verification.
+     */
+    private function hasActiveUploadLink(string $applicantId, Request $request): bool
     {
+        $tokenHash = $this->linkTokenHash($applicantId, $request);
+
+        if ($this->activeUploadRequest($applicantId, $tokenHash) === null) {
+            return false;
+        }
+
+        $sessionKey = $this->linkTokenHashSessionKey($applicantId);
+
+        if ($request->session()->get($sessionKey) !== $tokenHash) {
+            $request->session()->put($sessionKey, $tokenHash);
+            $request->session()->forget([self::EMAIL_VERIFIED_SESSION_KEY, self::UPLOAD_VERIFIED_SESSION_KEY]);
+        }
+
+        return true;
+    }
+
+    private function linkTokenHash(string $applicantId, Request $request): ?string
+    {
+        $token = $request->query('token');
+
+        if (is_string($token) && $token !== '') {
+            return hash('sha256', $token);
+        }
+
+        return $request->session()->get($this->linkTokenHashSessionKey($applicantId));
+    }
+
+    private function linkTokenHashSessionKey(string $applicantId): string
+    {
+        return self::LINK_TOKEN_HASH_SESSION_KEY.'.'.$applicantId;
+    }
+
+    private function activeUploadRequest(string $applicantId, ?string $tokenHash): ?object
+    {
+        if ($tokenHash === null) {
+            return null;
+        }
+
         $uploadRequest = $this->connection()
             ->table(self::UPLOAD_REQUESTS_TABLE)
             ->select(['id', 'used_at', 'revoked_at', 'expires_at'])
             ->where('applicant_id', $applicantId)
-            ->latest('created_at')
+            ->where('token_hash', $tokenHash)
             ->first();
 
         if (! $this->isUploadRequestActive($uploadRequest)) {

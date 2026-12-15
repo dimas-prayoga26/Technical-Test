@@ -16,6 +16,8 @@ class TechnicalTestUploadLinkAccessTest extends TestCase
 {
     private const APPLICANT_ID = '11111111-1111-8111-8111-111111111111';
 
+    private const LINK_TOKEN = 'valid-link-token';
+
     public function test_phone_and_email_verification_helpers_match_applicant_data(): void
     {
         $access = new TechnicalTestUploadAccess;
@@ -106,9 +108,9 @@ class TechnicalTestUploadLinkAccessTest extends TestCase
             ->once()
             ->with('applicant_id', self::APPLICANT_ID)
             ->andReturnSelf();
-        $uploadRequestQuery->shouldReceive('latest')
+        $uploadRequestQuery->shouldReceive('where')
             ->once()
-            ->with('created_at')
+            ->with('token_hash', hash('sha256', self::LINK_TOKEN))
             ->andReturnSelf();
         $uploadRequestQuery->shouldReceive('first')
             ->once()
@@ -120,9 +122,10 @@ class TechnicalTestUploadLinkAccessTest extends TestCase
             ]);
 
         $request = Request::create(
-            '/'.self::APPLICANT_ID.'/upload-file',
+            '/'.self::APPLICANT_ID.'/upload-file/verify-applicant?token='.self::LINK_TOKEN,
             server: ['HTTP_HOST' => 'technical-test.trah.co.id'],
         );
+        $request->setLaravelSession(app('session')->driver());
         $applicant = (new TechnicalTestUploadAccess)->applicantForRequest(self::APPLICANT_ID, $request);
 
         $this->assertSame('TRAH Applicant', $applicant->full_name);
@@ -186,9 +189,9 @@ class TechnicalTestUploadLinkAccessTest extends TestCase
             ->once()
             ->with('applicant_id', self::APPLICANT_ID)
             ->andReturnSelf();
-        $uploadRequestQuery->shouldReceive('latest')
+        $uploadRequestQuery->shouldReceive('where')
             ->once()
-            ->with('created_at')
+            ->with('token_hash', hash('sha256', self::LINK_TOKEN))
             ->andReturnSelf();
         $uploadRequestQuery->shouldReceive('first')
             ->once()
@@ -200,9 +203,10 @@ class TechnicalTestUploadLinkAccessTest extends TestCase
             ]);
 
         $request = Request::create(
-            '/'.self::APPLICANT_ID.'/upload-file',
+            '/'.self::APPLICANT_ID.'/upload-file/verify-applicant?token='.self::LINK_TOKEN,
             server: ['HTTP_HOST' => 'technical-test.trah.co.id'],
         );
+        $request->setLaravelSession(app('session')->driver());
 
         $this->expectException(NotFoundHttpException::class);
 
