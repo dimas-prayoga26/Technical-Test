@@ -110,6 +110,23 @@
             font-weight: 700;
         }
 
+        .upload-file-size {
+            display: block;
+            margin-top: 4px;
+            color: var(--muted);
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.45;
+        }
+
+        .upload-file-size:empty {
+            display: none;
+        }
+
+        .upload-file-size.is-too-large {
+            color: #dc2626;
+        }
+
         .upload-hint,
         .upload-error,
         .upload-status {
@@ -148,6 +165,11 @@
         .upload-button:hover {
             background: var(--primary-hover);
         }
+
+        .upload-button:disabled {
+            background: #9ca3af;
+            cursor: not-allowed;
+        }
     </style>
 </head>
 <body>
@@ -178,6 +200,7 @@
                             <path d="M27.1666 26.6667L20.4999 20L13.8333 26.6667" stroke="#DADADA" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
                         </svg>
                         <span id="document-file-name" class="upload-file-name">Choose or drag your file here</span>
+                        <span id="document-file-size" class="upload-file-size" aria-live="polite"></span>
                         <span class="upload-hint">ZIP, RAR, PDF, DOCX, XLSX, PNG, JPG, and SVG only.</span>
                     </label>
                 </div>
@@ -186,7 +209,7 @@
                     <span class="upload-error">{{ $message }}</span>
                 @enderror
                 
-                <button type="submit" class="upload-button">Submit Technical Test</button>
+                <button id="document-submit" type="submit" class="upload-button">Submit Technical Test</button>
             </form>
         </section>
     </main>
@@ -200,14 +223,36 @@
         const dropzone = document.getElementById('document-dropzone');
         const fileInput = document.getElementById('document');
         const fileName = document.getElementById('document-file-name');
+        const fileSize = document.getElementById('document-file-size');
+        const submitButton = document.getElementById('document-submit');
+        const maxFileSizeInBytes = 5 * 1024 * 1024;
 
-        const updateFileName = () => {
-            fileName.textContent = fileInput.files.length > 0
-                ? fileInput.files[0].name
-                : 'Choose or drag your file here';
+        const formatFileSize = (bytes) => {
+            if (bytes < 1024) {
+                return `${bytes} B`;
+            }
+
+            if (bytes < 1024 * 1024) {
+                return `${(bytes / 1024).toFixed(1)} KB`;
+            }
+
+            return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
         };
 
-        fileInput.addEventListener('change', updateFileName);
+        const updateSelectedFile = () => {
+            const selectedFile = fileInput.files[0] ?? null;
+            const isTooLarge = selectedFile !== null && selectedFile.size > maxFileSizeInBytes;
+
+            fileName.textContent = selectedFile?.name ?? 'Choose or drag your file here';
+            fileSize.textContent = selectedFile === null
+                ? ''
+                : `File size: ${formatFileSize(selectedFile.size)}${isTooLarge ? ' (exceeds the 5 MB limit)' : ''}`;
+            fileSize.classList.toggle('is-too-large', isTooLarge);
+            submitButton.disabled = isTooLarge;
+        };
+
+        fileInput.addEventListener('change', updateSelectedFile);
+        window.addEventListener('pageshow', updateSelectedFile);
 
         ['dragenter', 'dragover'].forEach((eventName) => {
             dropzone.addEventListener(eventName, (event) => {
@@ -225,7 +270,7 @@
 
         dropzone.addEventListener('drop', (event) => {
             fileInput.files = event.dataTransfer.files;
-            updateFileName();
+            updateSelectedFile();
         });
     </script>
 </body>

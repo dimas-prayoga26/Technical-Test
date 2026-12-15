@@ -28,6 +28,22 @@ class UploadFileTest extends TestCase
             ->assertSee('accept=".zip,.rar,.pdf,.docx,.xlsx,.png,.jpg,.jpeg,.svg"', false);
     }
 
+    public function test_upload_file_page_shows_selected_file_size_and_enforces_limit(): void
+    {
+        $this->mockTechnicalTestAccessForUpload(verified: true);
+
+        $response = $this
+            ->withSession(['upload_file_verified_applicant_id' => self::APPLICANT_ID])
+            ->get($this->generatedUploadRoute());
+
+        $response
+            ->assertOk()
+            ->assertSee('id="document-file-size"', false)
+            ->assertSee('const maxFileSizeInBytes = 5 * 1024 * 1024;', false)
+            ->assertSee('formatFileSize(selectedFile.size)', false)
+            ->assertSee('submitButton.disabled = isTooLarge;', false);
+    }
+
     public function test_upload_file_page_shows_information_when_document_was_uploaded(): void
     {
         $this->mockTechnicalTestAccessForCompletedUpload();
