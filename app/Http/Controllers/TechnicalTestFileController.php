@@ -30,14 +30,19 @@ class TechnicalTestFileController extends Controller
         }
 
         $disk = (string) config('technical_test_upload.storage_disk', 'public');
+        $shouldDownload = $request->boolean('download');
 
         if (Storage::disk($disk)->exists($filePath)) {
-            return Storage::disk($disk)->response($filePath, $fileName, $headers);
+            return $shouldDownload
+                ? Storage::disk($disk)->download($filePath, $fileName, $headers)
+                : Storage::disk($disk)->response($filePath, $fileName, $headers);
         }
 
         foreach ($this->possiblePublicFilePaths($filePath) as $publicFilePath) {
             if (File::exists($publicFilePath)) {
-                return response()->file($publicFilePath, $headers);
+                return $shouldDownload
+                    ? response()->download($publicFilePath, $fileName, $headers)
+                    : response()->file($publicFilePath, $headers);
             }
         }
 

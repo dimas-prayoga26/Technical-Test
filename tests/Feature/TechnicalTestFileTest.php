@@ -39,6 +39,39 @@ class TechnicalTestFileTest extends TestCase
         $this->assertStringContainsString("default-src 'none'", (string) $response->headers->get('content-security-policy'));
     }
 
+    public function test_uploaded_pdf_is_served_inline_and_downloaded_on_request(): void
+    {
+        Storage::fake('public');
+        Storage::disk('public')->put('uploaded-technical-tests/stored.pdf', '%PDF-1.4 content');
+        $this->mockTechnicalTestDocument('uploaded-technical-tests/stored.pdf', 'Hasil Technical.pdf', 'application/pdf', times: 2);
+
+        $inlineResponse = $this->get($this->technicalTestFileRoute());
+        $inlineResponse->assertOk();
+        $this->assertStringStartsWith('inline;', (string) $inlineResponse->headers->get('content-disposition'));
+
+        $this->get($this->technicalTestFileRoute(['download' => 1]))
+            ->assertOk()
+            ->assertDownload('Hasil Technical.pdf');
+    }
+
+    public function test_file_from_project_root_upload_directory_can_be_downloaded_with_original_name(): void
+    {
+        Storage::fake('public');
+
+        $filePath = base_path('uploaded-technical-tests/base-path-download.pdf');
+        File::ensureDirectoryExists(dirname($filePath));
+        File::put($filePath, '%PDF-1.4 content');
+        $this->mockTechnicalTestDocument('uploaded-technical-tests/base-path-download.pdf', 'Hasil Technical.pdf', 'application/pdf');
+
+        try {
+            $this->get($this->technicalTestFileRoute(['download' => 1]))
+                ->assertOk()
+                ->assertDownload('Hasil Technical.pdf');
+        } finally {
+            File::deleteDirectory(dirname($filePath));
+        }
+    }
+
     public function test_missing_technical_test_file_returns_not_found(): void
     {
         Storage::fake('public');
@@ -78,11 +111,11 @@ class TechnicalTestFileTest extends TestCase
         $response->assertNotFound();
     }
 
-    private function mockTechnicalTestDocument(string $filePath, string $originalName, string $mimeType): void
+    private function mockTechnicalTestDocument(string $filePath, string $originalName, string $mimeType, int $times = 1): void
     {
-        $this->mock(TechnicalTestUploadAccess::class, function ($mock) use ($filePath, $originalName, $mimeType): void {
+        $this->mock(TechnicalTestUploadAccess::class, function ($mock) use ($filePath, $originalName, $mimeType, $times): void {
             $mock->shouldReceive('technicalTestDocumentForRequest')
-                ->once()
+                ->times($times)
                 ->andReturn((object) [
                     'file_path' => $filePath,
                     'original_name' => $originalName,
@@ -91,8 +124,11 @@ class TechnicalTestFileTest extends TestCase
         });
     }
 
-    private function technicalTestFileRoute(): string
+    /**
+     * @param  array<string, int|string>  $query
+     */
+    private function technicalTestFileRoute(array $query = []): string
     {
-        return route('technical-test-files.show', ['applicant' => self::APPLICANT_ID]);
+        return route('technical-test-files.show', ['applicant' => self::APPLICANT_ID, ...$query]);
     }
 }
